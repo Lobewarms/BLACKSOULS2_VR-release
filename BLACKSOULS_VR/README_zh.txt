@@ -1,4 +1,4 @@
-﻿BLACK SOULS II VR  (版本 2026.12.12-4)
+﻿BLACK SOULS II VR  (版本 2026.12.23-1)
 ==================================
 
 用第一人称 VR (PCVR) 游玩黑魂2 (BLACK SOULS II) 的非官方粉丝 MOD。

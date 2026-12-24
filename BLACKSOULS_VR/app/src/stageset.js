@@ -113,10 +113,20 @@ export class StageSet {
   // its own cell (place) on the map's cell (place) (x, y) - whole numbers for cells, anything between for places; round:
   // the way it goes round, the one of its copies' that is its own
   loc(x, y, round = true) {
+    if (round && this.wide) [x, y] = this.within(x, y);
     let [a, b] = TURN[(4 - this.rot) % 4](x - this.ox, y - this.oy);
     if (round && this.loopX) a = mod(a + 0.5, this.grid.w) - 0.5;
     if (round && this.loopY) b = mod(b + 0.5, this.grid.h) - 0.5;
     return [a, b];
+  }
+  // One with walls can reach past the edges of the map it lies over (the map is 35 by 22 cells, some rooms are longer that
+  // way, and it is laid by where the player stands). ends: the first column and row of what of it is there - as many as
+  // the map has, taken where the least of it is cut off (leastCut); null: just what lies on the map. While it comes only
+  // what lies on the map too can be stood on; once it has come (wide - terrain.loop) all of it: the map's cells are taken
+  // round, a cell past the map's edge being the one at its other side, which nothing else of the room is on
+  within(x, y) {
+    const [ex, ey] = this.ends;
+    return [ex ? mod(x - ex + 0.5, this.w) + ex - 0.5 : x, ey ? mod(y - ey + 0.5, this.hh) + ey - 0.5 : y];
   }
   // laid with its cell `cell` on the map's cell `at` (whole cells), turned as it is (turn)
   place(cell, at) {
@@ -127,12 +137,16 @@ export class StageSet {
     // the cells of the map one can stand on while it lies there: its own floor that falls inside the map (the way it goes
     // round: every cell of the map has one of its cells)
     this.floor = new Set();
-    const g = this.grid, rx = this.roundX, ry = this.roundY;
+    const g = this.grid, rx = this.roundX, ry = this.roundY, E = this.ends;
     for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
       if (!this.ownFloor(x, y)) continue;
       let [X, Y] = this.out(x, y);
       if (rx) X = mod(X, W);
       if (ry) Y = mod(Y, H);
+      if (E) {
+        if (X < E[0] || Y < E[1] || X >= E[0] + W || Y >= E[1] + H) continue;
+        if (this.wide) { X = mod(X, W); Y = mod(Y, H); }
+      }
       if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
       this.floor.add(X + Y * W);
     }
@@ -142,6 +156,22 @@ export class StageSet {
   level(x, y, h) {
     this.lift = h - this.mesh.floorAt(...this.loc(x, y)) * T;
     this.put();
+  }
+  // Which columns and rows of it to have, as many as the map has, for the least of its floor to be cut off - the nearer to
+  // the map's cell (px, py) the more a cell counts -, that cell among them: by how many cells it would have to be moved
+  // for them to be the map's own [dx, dy]; nothing gained: [0, 0]. (One that goes round has no end)
+  leastCut(px, py) {
+    if (this.loopX || this.loopY) return [0, 0];
+    const { w: W, h: H } = G.map.grid, g = this.grid, at = [];
+    for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (this.ownFloor(x, y)) { const [X, Y] = this.out(x, y); at.push([X, Y, 1 / ((X - px) ** 2 + (Y - py) ** 2 + 1)]); }
+    let best = [0, 0], least = Infinity;
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) {
+      if (px + dx < 0 || py + dy < 0 || px + dx >= W || py + dy >= H) continue;
+      let cut = 0;
+      for (const [X, Y, weight] of at) if (X + dx < 0 || Y + dy < 0 || X + dx >= W || Y + dy >= H) cut += weight;
+      if (cut < least - 1e-9 || (cut < least + 1e-9 && Math.abs(dx) + Math.abs(dy) < Math.abs(best[0]) + Math.abs(best[1]))) { least = cut; best = [dx, dy]; }
+    }
+    return best;
   }
   // moved as it lies, by whole cells and up by dh (m) - with whoever stands in it (terrain.carry)
   shift(dx, dy, dh = 0) { this.lift += dh; this.place([0, 0], [this.ox + dx, this.oy + dy]); }
@@ -215,6 +245,11 @@ export class StageSet {
   // (d: the way out of the cell on the map - its own way that is, turned back)
   passable(x, y, d) {
     if (!this.floor.has(this.cell(x, y))) return false;
+    if (this.wide) {
+      // (at an end of it: the map's next cell round is the other end)
+      const [X, Y] = this.within(x, y), [ex, ey] = this.ends;
+      if (d === 4 ? X === ex : d === 6 ? X === ex + this.w - 1 : d === 8 ? Y === ey : Y === ey + this.hh - 1) return false;
+    }
     const [u, v] = this.loc(x, y);
     return this.grid.passable(Math.round(u), Math.round(v), quarterDir(d, -this.rot));
   }
@@ -266,7 +301,12 @@ export const terrain = {
   raise(set, cx, cy, seconds, done = null, from = null) {
     if (this.set && this.set !== set) this.drop();
     this.home ||= this.walkFrom(...(from || [Math.round(cx), Math.round(cy)]));
-    this.set = set; this.box = [0, 0, G.map.grid.w, G.map.grid.h];
+    // (one with walls: what of it is there - told from the circle's middle, the act's lead's place, which every player on
+    // the map knows: the same for all of them. What is drawn of it is that)
+    const g = G.map.grid, [dx, dy] = set.leastCut(cx, cy);
+    set.wide = false; set.ends = dx || dy ? [-dx, -dy] : null;
+    set.place([0, 0], [set.ox, set.oy]);
+    this.set = set; this.box = [-dx, -dy, g.w, g.h];
     set.show(G.three.scene);
     this.begin(cx, cy, 1, seconds, done);
     // (its sky is part of it: turned as it lies)
@@ -277,18 +317,35 @@ export const terrain = {
     if (!this.set) { done?.(); return; }
     this.loop(false);
     this.begin(cx, cy, -1, seconds, () => { this.drop(); done?.(); });
+    // (whoever was past the map's edges, in a room with walls: on the map again)
+    this.settle();
   },
   // The map goes round with a set that does, for as long as that set covers all of it: on once it has come, off as it
   // begins to go (or is taken away). The set is as wide as the map the way it goes round (StageSet.build), so the game's
   // own looping-map ways (gamemap.js wrapX / nearX, the player walking on past the edge) hold for the two together. Off:
   // everyone is brought back onto the map itself first - the player to the cell they stand on, the rest beside them
+  // A set with walls that reaches past the map's edges (StageSet ends): the same ways hold for its ground there, only
+  // that it does not go round - it is shut at its ends (StageSet.passable), and a place in it is one place, not the
+  // nearest of many (gamemap.js midX). Off: just what lies on the map again; nobody brought anywhere here (the player
+  // goes with the room - theater.js toTheHouse -, who is left past the edges is put on the map's floor - settle)
   loop(on) {
     const s = this.set;
     if (on) {
       const m = G.map;
-      if (this.looped || !s || !(s.loopX || s.loopY)) return;
+      if (this.looped || !s || !(s.loopX || s.loopY || s.ends)) return;
       this.looped = { map: m, x: m.loopX, y: m.loopY };
       m.loopX = m.loopX || s.roundX; m.loopY = m.loopY || s.roundY;
+      if (s.ends) {
+        const [ex, ey] = s.ends, g = m.grid;
+        s.wide = true; s.place([0, 0], [s.ox, s.oy]);
+        if (ex) { m.loopX = true; m.midX = ex + (g.w - 1) / 2; }
+        if (ey) { m.loopY = true; m.midY = ey + (g.h - 1) / 2; }
+      }
+    } else if (s?.ends) {
+      const L = this.looped;
+      this.looped = null;
+      s.wide = false; s.ends = null; s.place([0, 0], [s.ox, s.oy]);
+      if (L) { L.map.loopX = L.x; L.map.loopY = L.y; L.map.midX = L.map.midY = undefined; }
     } else {
       const L = this.looped, m = L?.map;
       if (!L) return;
@@ -461,7 +518,8 @@ export const terrain = {
   // along with the circle's edge across the map (the user: "원이랑 같이 움직이는 게 아니라"). Where the ground that comes
   // has floor, nobody is moved: it is higher or lower, and one is raised to it (player.js updateHeight) or drops
   settle() {
-    const reached = (x, y) => !this.moving || Math.hypot(x - this.cx, y - this.cy) < this.r;
+    // (off the map altogether - the room that reached there going: at once)
+    const reached = (x, y) => !this.moving || !G.map.validW(x, y) || Math.hypot(x - this.cx, y - this.cy) < this.r;
     const ok = (x, y) => this.lasting(x, y);
     // (no floor within reach - a player of a co-op far from where the room was laid, by another: anywhere on the map)
     const off = (fx, fy) => { const x = Math.round(fx), y = Math.round(fy); return !reached(x, y) || ok(x, y) ? null : this.near(fx, fy, ok) || this.near(fx, fy, ok, 64); };

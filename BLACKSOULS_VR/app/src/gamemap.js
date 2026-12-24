@@ -104,8 +104,10 @@ export class GameMap {
   wrapY(y) { const h = this.height; return this.loopY && h ? ((y % h) + h) % h : y; }
   wrapFX(fx) { const w = this.width; return this.loopX && w ? ((((fx + 0.5) % w) + w) % w) - 0.5 : fx; }
   wrapFY(fy) { const h = this.height; return this.loopY && h ? ((((fy + 0.5) % h) + h) % h) - 0.5 : fy; }
-  nearX(x, ref) { const w = this.width; return this.loopX && w ? x + w * Math.round((ref - x) / w) : x; }
-  nearY(y, ref) { const h = this.height; return this.loopY && h ? y + h * Math.round((ref - y) / h) : y; }
+  // (midX, midY: a stage set with walls lies there, its ground going on past the map's edges but not round - stageset.js
+  // terrain.loop: a place is the one within its ends, about their middle, whoever asks)
+  nearX(x, ref) { const w = this.width; return this.loopX && w ? x + w * Math.round(((this.midX ?? ref) - x) / w) : x; }
+  nearY(y, ref) { const h = this.height; return this.loopY && h ? y + h * Math.round(((this.midY ?? ref) - y) / h) : y; }
   validW(x, y) { return !!this.grid && this.grid.valid(this.wrapX(x), this.wrapY(y)); }
   newInterpreter() { return new Interpreter(1, false, 'parallel'); }
   requestRefresh() { this.needRefresh = true; }

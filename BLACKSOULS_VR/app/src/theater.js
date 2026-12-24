@@ -95,14 +95,18 @@ const SETS = {
   'ijigen': { map: 154, boss: [21, 20], stand: [21, 23] },
 };
 // how long the circle takes to cover the theatre (s): a room coming as the curtain opens (45 frames of the original's),
-// the stage coming back as it closes (50 frames - back before the curtain is shut)
-const SET_TIME = { come: 2.2, go: 0.8 };
+// the stage coming back as it closes. Till 2026-12-22 2.2 and 0.8 (the user: "원이 퍼지는 속도를 조금 느리게"): both slower
+// by the same share, about a quarter (3.0 and 1.1: my choice). The next act's room can come 55 frames (0.92 s) after the
+// curtain begins to close: the circle has then passed the player and all that is before them, what is left of the room -
+// the theatre's far corners behind them - goes at once (raiseSet)
+const SET_TIME = { come: 3.0, go: 1.1 };
 // the way a stage looks (its upstage side - measureStage), as quarter turns from the north (stageset.js quarter)
 const UP_TURN = { n: 0, e: 1, s: 2, w: 3 };
 // where the player is put as the stage comes back: on the house's floor before the stage's front, this many cells from
-// the stage's last row (my choice, 2026-12-11: on 374 the third cell is the house's second row, 2.25 m off the stage's
-// front face - near enough to be "before the stage", far enough to see its floor over the 0.9 m of its front)
-const HOUSE_STAND = 3;
+// the stage's last row. Till 2026-12-22 the third (on 374 2.25 m off the stage's front face; the user: "플레이어가 무대를 좀
+// 더 멀리서 볼 수 있게"): the fifth (my choice) - 5.25 m off it, the cell before the row of seats (374's row 16, events one
+// cannot walk through), the farthest back with nothing between the player and the stage
+const HOUSE_STAND = 5;
 // (co-op) a room laid as another player's play tells it is taken away when that player has not been heard this long (s):
 // gone from the map, or the session
 const NET_QUIET = 5;

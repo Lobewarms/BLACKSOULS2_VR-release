@@ -1,4 +1,4 @@
-﻿BLACK SOULS II VR  (version 2026.12.12-4)
+﻿BLACK SOULS II VR  (version 2026.12.23-1)
 ==================================
 
 An unofficial fan mod for playing BLACK SOULS II in first-person VR (PCVR).
